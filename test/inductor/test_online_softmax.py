@@ -133,6 +133,56 @@ class TestOnlineSoftmax(TestCase):
 
         self.assertEqual(wrapper_code.count("for r0_offset in"), 3)
 
+    def test_online_softmax_feature_is_opt_in_off_cuda_xpu(self):
+        from types import SimpleNamespace
+
+        from torch._inductor.fx_passes.post_grad import prepare_softmax_extra_check
+
+        self.assertIn(
+            BackendFeature.ONLINE_SOFTMAX,
+            TritonScheduling.get_backend_features(torch.device("cuda")),
+        )
+        self.assertIn(
+            BackendFeature.ONLINE_SOFTMAX,
+            TritonScheduling.get_backend_features(torch.device("xpu")),
+        )
+        self.assertNotIn(
+            BackendFeature.ONLINE_SOFTMAX,
+            TritonScheduling.get_backend_features(torch.device("cpu")),
+        )
+        self.assertNotIn(
+            BackendFeature.ONLINE_SOFTMAX,
+            TritonScheduling.get_backend_features(torch.device("mtia")),
+        )
+
+        class CpuOnlineSoftmaxScheduling(TritonScheduling):
+            @classmethod
+            def get_backend_features(cls, device):
+                return OrderedSet(
+                    [
+                        *super().get_backend_features(device),
+                        BackendFeature.ONLINE_SOFTMAX,
+                    ]
+                )
+
+        self.assertIn(
+            BackendFeature.ONLINE_SOFTMAX,
+            CpuOnlineSoftmaxScheduling.get_backend_features(torch.device("cpu")),
+        )
+
+        cpu = torch.empty(4, 8)
+        self.assertFalse(
+            prepare_softmax_extra_check(
+                SimpleNamespace(kwargs={"x": SimpleNamespace(meta={"val": cpu})})
+            )
+        )
+        meta = torch.empty(4, 8, device="meta")
+        self.assertFalse(
+            prepare_softmax_extra_check(
+                SimpleNamespace(kwargs={"x": SimpleNamespace(meta={"val": meta})})
+            )
+        )
+
     def test_no_online_softmax_for_cpu(self):
         code = self.get_softmax_wrapper(V=2048, device="cpu")
 

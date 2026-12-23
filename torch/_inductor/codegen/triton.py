@@ -9389,14 +9389,18 @@ class TritonScheduling(SIMDScheduling):
 
     @classmethod
     def get_backend_features(cls, device: torch.device):
+        features = OrderedSet(cls.backend_features)
+        # Stock Triton online softmax is the CUDA/XPU kernel. MTIA and
+        # cpu_backend="triton" share this class. A subclass opts in by
+        # adding the feature back for its own device.
+        if device.type not in ("cuda", "xpu"):
+            features.discard(BackendFeature.ONLINE_SOFTMAX)
         if (
             config.triton.cooperative_reductions
             or config.triton.force_cooperative_reductions
         ):
-            return OrderedSet(
-                [*cls.backend_features, BackendFeature.REDUCE_TO_SINGLE_ELEMENT]
-            )
-        return cls.backend_features
+            features.add(BackendFeature.REDUCE_TO_SINGLE_ELEMENT)
+        return features
 
     def can_fuse_template_reduction_epilogue(
         self, node1: BaseSchedulerNode, node2: BaseSchedulerNode

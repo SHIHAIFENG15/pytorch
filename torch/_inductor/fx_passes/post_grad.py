@@ -50,7 +50,13 @@ from torch.fx.passes.runtime_assert import _get_sym_val
 from torch.utils._ordered_set import OrderedSet
 
 from .. import config, inductor_prims, ir, pattern_matcher  # noqa: F401
-from ..codegen.common import BackendFeature, custom_backend_passes, has_backend_feature
+from ..codegen.common import (
+    BackendFeature,
+    custom_backend_passes,
+    get_scheduling_for_device,
+    has_backend_feature,
+    init_backend_registration,
+)
 from ..fx_utils import (
     FakeTensorUpdater,
     get_fake_args_kwargs,
@@ -765,13 +771,15 @@ def prepare_softmax_replacement(x, dim):
 
 def prepare_softmax_extra_check(match):
     x = match.kwargs["x"].meta["val"]
-    # The lowering of prepare_softmax_online reduces in x's dtype, not a float one
-    return (
-        config.online_softmax
-        and x.dtype.is_floating_point
-        and x.device.type in ["cuda", "xpu"]
-        and has_backend_feature(x.device, BackendFeature.ONLINE_SOFTMAX)
-    )
+    # prepare_softmax_online reduces in x's dtype, so an integer x stays on
+    # amax + exp-sum. The scheduling opts in with ONLINE_SOFTMAX.
+    # TritonScheduling reports that feature for CUDA and XPU only.
+    if not config.online_softmax or not x.dtype.is_floating_point:
+        return False
+    init_backend_registration()
+    if get_scheduling_for_device(x.device.type) is None:
+        return False
+    return has_backend_feature(x.device, BackendFeature.ONLINE_SOFTMAX)
 
 
 def _unbound_shape_symbol_bindings(graph: fx.Graph, node: fx.Node) -> list[fx.Node]:

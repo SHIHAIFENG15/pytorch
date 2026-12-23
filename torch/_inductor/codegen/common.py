@@ -552,7 +552,9 @@ class BackendFeature(Enum):
     # decline a pair in can_fuse_mix_order. Read on CUDA and XPU only.
     MIX_ORDER_REDUCTION = auto()
     # The backend emits online_softmax_reduce, which prepare_softmax_online
-    # lowers to, scalar and split into (max, sum) partials. Read on CUDA and XPU.
+    # lowers to, scalar and split into (max, sum) partials. TritonScheduling
+    # reports it for CUDA and XPU; another scheduling opts in by returning it
+    # from get_backend_features for its own device.
     ONLINE_SOFTMAX = auto()
     # Opt-in for a backend that get_current_backend() does not call "triton",
     # "cpp" or "mps": CSEProxy._default records op result dtypes and shapes from
